@@ -8,18 +8,14 @@
 import SwiftData
 import SwiftUI
 
-struct TimerView: View {
-    var body: some View {
-        
-    }
-}
-
 struct ContentView: View {
     @Environment(\.modelContext) private var context
     @Query private var allTimers: [TimerState]
     @Query private var allSessions: [Session]
     
-    @State private var timerState: TimerState?
+    private var timerState: TimerState? {
+        allTimers.first
+    }
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common)
         .autoconnect()
@@ -49,15 +45,12 @@ struct ContentView: View {
             
             if timerState != nil {
                 Button("Stop") {
-                    timerState!.session.duration = elapsedTime
                     context.insert(timerState!.session)
                     context.delete(timerState!)
-                    timerState = nil
                 }
             } else {
                 Button("Start") {
-                    timerState = TimerState(session: Session(startDate: Date()))
-                    context.insert(timerState!)
+                    context.insert(TimerState(session: Session(startDate: Date())))
                 }
             }
             
@@ -69,9 +62,7 @@ struct ContentView: View {
                 Text("\(timerState.session.startDate) - \(timerState.session.duration)")
             }
         }
-        .padding().onAppear {
-            timerState = allTimers.first
-        }
+        .padding()
     }
 }
 
