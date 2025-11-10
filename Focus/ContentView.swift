@@ -8,15 +8,25 @@
 import SwiftData
 import SwiftUI
 
+struct TimerView: View {
+    var body: some View {
+        
+    }
+}
+
 struct ContentView: View {
     @Environment(\.modelContext) private var context
-    @Query private var sessions: [Session]
-    @State private var currentSessionId: PersistentIdentifier?
+    @Query private var allTimers: [TimerState]
+    @Query private var allSessions: [Session]
+    
+    @State private var timerState: TimerState?
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common)
         .autoconnect()
 
-    @State private var elapsedTime: TimeInterval = 0
+    private var elapsedTime: TimeInterval {
+        timerState?.session.duration ?? 0
+    }
     private var elapsedTimeString: String {
         let minutes = Int(elapsedTime) / 60
         let seconds = Int(elapsedTime) % 60
@@ -25,43 +35,46 @@ struct ContentView: View {
 
     var body: some View {
         VStack {
-            Image(systemName: "globe")
+            Image(systemName: "tree")
                 .imageScale(.large)
                 .foregroundStyle(.tint)
 
             Text("\(elapsedTimeString)").onReceive(timer) { _ in
-                if let session = sessions.first(where: {
-                    $0.persistentModelID == currentSessionId
-                }) {
-                    elapsedTime = Date().timeIntervalSince(session.startDate)
+                if let timerState {
+                    DispatchQueue.main.async {
+                        timerState.session.duration = Date().timeIntervalSince(timerState.session.startDate)
+                    }
                 }
             }
-
-            if currentSessionId == nil {
-                Button("Start") {
-                    let session = Session(startDate: Date())
-                    context.insert(session)
-                    currentSessionId = session.persistentModelID
+            
+            if timerState != nil {
+                Button("Stop") {
+                    timerState!.session.duration = elapsedTime
+                    context.insert(timerState!.session)
+                    context.delete(timerState!)
+                    timerState = nil
                 }
             } else {
-                Button("Stop") {
-                    if let sessionID = currentSessionId,
-                        let session = sessions.first(where: {
-                            $0.persistentModelID == sessionID
-                        })
-                    {
-                        // Modify the session
-                        session.duration = elapsedTime
-                    }
-                    currentSessionId = nil
-                    elapsedTime = 0
+                Button("Start") {
+                    timerState = TimerState(session: Session(startDate: Date()))
+                    context.insert(timerState!)
                 }
             }
+            
+            ForEach(allSessions, id: \.id) { session in
+                Text("\(session.startDate) - \(session.duration)")
+            }
+            Text("Gap")
+            ForEach(allTimers, id: \.id) { timerState in
+                Text("\(timerState.session.startDate) - \(timerState.session.duration)")
+            }
         }
-        .padding()
+        .padding().onAppear {
+            timerState = allTimers.first
+        }
     }
 }
 
 #Preview {
-    ContentView().modelContainer(for: Session.self)
+    ContentView().modelContainer(for: [Session.self, TimerState.self])
 }

@@ -18,3 +18,11 @@ class Session {
         self.duration = duration
     }
 }
+
+@Model
+class TimerState {
+    var session: Session
+    init(session: Session) {
+        self.session = session
+    }
+}
