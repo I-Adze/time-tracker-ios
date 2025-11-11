@@ -8,11 +8,13 @@
 import SwiftData
 import SwiftUI
 
-struct ContentView: View {
+struct TimerView: View {
     @Environment(\.modelContext) private var context
     @Query private var allTimers: [TimerState]
     @Query private var allSessions: [Session]
-    
+
+    @State private var optionsSheetOpen = false
+
     private var timerState: TimerState? {
         allTimers.first
     }
@@ -31,18 +33,28 @@ struct ContentView: View {
 
     var body: some View {
         VStack {
-            Image(systemName: "tree")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
+            Button(
+                action: {
+                    optionsSheetOpen = true
+                },
+                label: {
+                    Image(systemName: "tree.circle")
+                        .imageScale(.large)
+                        .font(.largeTitle)
+                        .foregroundStyle(.tint)
+                }
+            ).sheet(isPresented: $optionsSheetOpen) {
+                TimerOptionsView()
+            }
 
             Text("\(elapsedTimeString)").onReceive(timer) { _ in
                 if let timerState {
-                    DispatchQueue.main.async {
-                        timerState.session.duration = Date().timeIntervalSince(timerState.session.startDate)
-                    }
+                    timerState.session.duration = Date().timeIntervalSince(
+                        timerState.session.startDate
+                    )
                 }
-            }
-            
+            }.padding()
+
             if timerState != nil {
                 Button("Stop") {
                     context.insert(timerState!.session)
@@ -50,16 +62,10 @@ struct ContentView: View {
                 }
             } else {
                 Button("Start") {
-                    context.insert(TimerState(session: Session(startDate: Date())))
+                    context.insert(
+                        TimerState(session: Session(startDate: Date()))
+                    )
                 }
-            }
-            
-            ForEach(allSessions, id: \.id) { session in
-                Text("\(session.startDate) - \(session.duration)")
-            }
-            Text("Gap")
-            ForEach(allTimers, id: \.id) { timerState in
-                Text("\(timerState.session.startDate) - \(timerState.session.duration)")
             }
         }
         .padding()
@@ -67,5 +73,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView().modelContainer(for: [Session.self, TimerState.self])
+    TimerView().modelContainer(for: [Session.self, TimerState.self])
 }

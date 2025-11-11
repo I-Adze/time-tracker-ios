@@ -11,7 +11,7 @@ import SwiftUI
 struct FocusApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
-        }.modelContainer(for: [Session.self, TimerState.self])
+            TabNavView()
+        }.modelContainer(for: [Session.self, TimerState.self, Settings.self])
     }
 }
