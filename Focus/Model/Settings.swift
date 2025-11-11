@@ -10,10 +10,8 @@ import SwiftData
 
 @Model
 class Settings {
-    var tags: [Tag]
     
-    init(tags: [Tag] = []) {
-        self.tags = tags
+    init() {
     }
 }
 
@@ -21,9 +19,11 @@ class Settings {
 class Tag {
     var name: String
     var colour: String
+    var selected: Bool = false
     
-    init(name: String, colour: String) {
+    init(name: String, colour: String, selected: Bool = false) {
         self.name = name
         self.colour = colour
+        self.selected = selected
     }
 }

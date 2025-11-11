@@ -12,6 +12,6 @@ struct FocusApp: App {
     var body: some Scene {
         WindowGroup {
             TabNavView()
-        }.modelContainer(for: [Session.self, TimerState.self, Settings.self])
+        }.modelContainer(for: [Session.self, TimerState.self, Settings.self, Tag.self])
     }
 }

@@ -5,8 +5,8 @@
 //  Created by Adam Ward on 11/11/2025.
 //
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 enum Colour: String, CaseIterable, Identifiable {
     case red, blue, green
@@ -29,9 +29,9 @@ func colourFor(_ colourString: String) -> Color {
 struct AddTagSheet: View {
     @State private var name: String = ""
     @State private var colour: Colour = Colour.red
-    
+
     var onAdd: ((_ tag: Tag) -> Void)
-    
+
     var body: some View {
         List {
             TextField("Name", text: $name)
@@ -51,9 +51,9 @@ struct AddTagSheet: View {
 public struct TagListView: View {
     @Environment(\.modelContext) private var context
     @Query private var tags: [Tag]
-    
+
     @State private var showAddTag: Bool = false
-    
+
     public var body: some View {
         List {
             ForEach(tags) { tag in

@@ -12,10 +12,12 @@ import SwiftUI
 class Session {
     var startDate: Date
     var duration: TimeInterval
+    var tag: Tag?
     
-    init(startDate: Date, duration: TimeInterval = 0) {
+    init(startDate: Date, tag: Tag?, duration: TimeInterval = 0) {
         self.startDate = startDate
         self.duration = duration
+        self.tag = tag
     }
 }
 

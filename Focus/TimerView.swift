@@ -12,6 +12,7 @@ struct TimerView: View {
     @Environment(\.modelContext) private var context
     @Query private var allTimers: [TimerState]
     @Query private var allSessions: [Session]
+    @Query private var tags: [Tag]
 
     @State private var optionsSheetOpen = false
 
@@ -44,9 +45,14 @@ struct TimerView: View {
                         .foregroundStyle(.tint)
                 }
             ).sheet(isPresented: $optionsSheetOpen) {
-                TimerOptionsView()
+                TimerOptionsView(
+                    selectedTag: tags.first(where: { $0.selected == true }),
+                    onSelect: { t in t.selected = true }
+                )
             }
-
+            Text(
+                "\(tags.first(where: {t in t.selected == true})?.name ?? "Select a tag")"
+            )
             Text("\(elapsedTimeString)").onReceive(timer) { _ in
                 if let timerState {
                     timerState.session.duration = Date().timeIntervalSince(
@@ -63,7 +69,12 @@ struct TimerView: View {
             } else {
                 Button("Start") {
                     context.insert(
-                        TimerState(session: Session(startDate: Date()))
+                        TimerState(
+                            session: Session(
+                                startDate: Date(),
+                                tag: tags.first(where: { $0.selected == true })
+                            )
+                        )
                     )
                 }
             }
@@ -73,5 +84,7 @@ struct TimerView: View {
 }
 
 #Preview {
-    TimerView().modelContainer(for: [Session.self, TimerState.self])
+    TimerView().modelContainer(for: [
+        Session.self, TimerState.self, Settings.self,
+    ])
 }

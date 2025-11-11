@@ -11,7 +11,9 @@ import SwiftData
 public struct TimerOptionsView: View {
     @Query var tags: [Tag]
     
-    @State private var selectedTag: Tag?
+    @State var selectedTag: Tag?
+    
+    var onSelect: (_: Tag) -> Void
     
     public var body: some View {
         Form {
@@ -19,11 +21,15 @@ public struct TimerOptionsView: View {
                 ForEach(tags) { tag in
                     Text(tag.name).tag(tag)
                 }
+            }.onChange(of: selectedTag) { _, newValue in
+                if let newValue {
+                    onSelect(newValue)
+                }
             }
         }
     }
 }
 
 #Preview {
-    TimerOptionsView().modelContainer(for: [Tag.self])
+    TimerOptionsView(onSelect:  { t in print(t)}    ).modelContainer(for: [Settings.self, Tag.self])
 }

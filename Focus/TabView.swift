@@ -13,6 +13,9 @@ struct TabNavView: View {
             Tab("", systemImage: "tree") {
                 TimerView()
             }
+            Tab("", systemImage: "calendar") {
+                StatsView()
+            }
             Tab("", systemImage: "gearshape") {
                 SettingsView()
             }
@@ -21,5 +24,5 @@ struct TabNavView: View {
 }
 
 #Preview {
-    TabNavView().modelContainer(for: [Session.self, TimerState.self, Settings.self])
+    TabNavView().modelContainer(for: [Session.self, TimerState.self, Settings.self, Tag.self])
 }
