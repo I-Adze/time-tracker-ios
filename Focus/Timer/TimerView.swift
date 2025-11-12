@@ -23,15 +23,6 @@ struct TimerView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common)
         .autoconnect()
 
-    private var elapsedTime: TimeInterval {
-        timerState?.session.duration ?? 0
-    }
-    private var elapsedTimeString: String {
-        let minutes = Int(elapsedTime) / 60
-        let seconds = Int(elapsedTime) % 60
-        return String(format: "%02d:%02d", minutes, seconds)
-    }
-
     var body: some View {
         VStack {
             Button(
@@ -53,13 +44,14 @@ struct TimerView: View {
             Text(
                 "\(tags.first(where: {t in t.selected == true})?.name ?? "Select a tag")"
             )
-            Text("\(elapsedTimeString)").onReceive(timer) { _ in
-                if let timerState {
-                    timerState.session.duration = Date().timeIntervalSince(
-                        timerState.session.startDate
-                    )
-                }
-            }.padding()
+            DurationView(elapsedTime: timerState?.session.duration ?? 0)
+                .onReceive(timer) { _ in
+                    if let timerState {
+                        timerState.session.duration = Date().timeIntervalSince(
+                            timerState.session.startDate
+                        )
+                    }
+                }.padding()
 
             if timerState != nil {
                 Button("Stop") {

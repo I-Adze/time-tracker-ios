@@ -13,7 +13,7 @@ struct TabNavView: View {
             Tab("", systemImage: "tree") {
                 TimerView()
             }
-            Tab("", systemImage: "calendar") {
+            Tab("", systemImage: "chart.pie") {
                 StatsView()
             }
             Tab("", systemImage: "gearshape") {
