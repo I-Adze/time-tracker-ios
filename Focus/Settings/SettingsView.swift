@@ -19,6 +19,12 @@ struct SettingsView: View {
                             Text("Tags")
                         }
                     }
+                    HStack {
+                        NavigationLink(destination: ExportView()) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text("Export CSV")
+                        }
+                    }
                 })
             }.navigationTitle(Text("Settings"))
         }

@@ -13,6 +13,7 @@ public struct StatsView: View {
     @Query private var sessions: [Session]
     @AppStorage("statsPeriod") private var period: StatsPeriod = .week
     @State private var offset: Int = 0
+    @State private var showExport = false
 
     public var body: some View {
         let summary = computeStats(sessions: sessions, period: period, offset: offset)
@@ -51,6 +52,9 @@ public struct StatsView: View {
             .padding(.bottom, 24)
         }
         .background(Color(.systemGroupedBackground))
+        .sheet(isPresented: $showExport) {
+            NavigationStack { ExportView(showsCloseButton: true) }
+        }
         .animation(.easeInOut(duration: 0.2), value: offset)
         .onChange(of: period) { _, _ in offset = 0 }
         .simultaneousGesture(
@@ -85,7 +89,7 @@ public struct StatsView: View {
                 .tracking(-0.5)
             Spacer()
             Button {
-                // TODO: wire to CSV/JSON export
+                showExport = true
             } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 15, weight: .semibold))

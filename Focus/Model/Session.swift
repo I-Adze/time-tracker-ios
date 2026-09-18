@@ -13,6 +13,7 @@ class Session {
     var startDate: Date = Date()
     var duration: TimeInterval = 0
     var tag: Tag?
+    var notes: String?
     // Inverse of TimerState.session so CloudKit can mirror the relationship.
     var timerState: TimerState?
 
