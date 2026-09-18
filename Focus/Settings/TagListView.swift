@@ -8,42 +8,49 @@
 import SwiftData
 import SwiftUI
 
-enum Colour: String, CaseIterable, Identifiable {
-    case red, blue, green
-    var id: Self { self }
-}
-
-func colourFor(_ colourString: String) -> Color {
-    switch colourString {
-    case "red":
-        return .red
-    case "blue":
-        return .blue
-    case "green":
-        return .green
-    default:
-        return .gray
-    }
-}
-
 struct AddTagSheet: View {
     @State private var name: String = ""
-    @State private var colour: Colour = Colour.red
+    @State private var selectedColour: String = tagColours.first?.name ?? "gray"
 
     var onAdd: ((_ tag: Tag) -> Void)
 
+    private let columns = [GridItem(.adaptive(minimum: 44), spacing: 12)]
+
     var body: some View {
-        List {
-            TextField("Name", text: $name)
-            Picker("Colour", selection: $colour) {
-                Text("Red").tag(Colour.red)
-                Text("Blue").tag(Colour.blue)
-                Text("Green").tag(Colour.green)
+        Form {
+            Section {
+                TextField("Name", text: $name)
+            }
+            Section("Colour") {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(tagColours) { tagColour in
+                        Circle()
+                            .fill(tagColour.color)
+                            .frame(width: 36, height: 36)
+                            .overlay {
+                                if tagColour.name == selectedColour {
+                                    Image(systemName: "checkmark")
+                                        .font(.headline.bold())
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                            .overlay {
+                                Circle().stroke(Color.primary,
+                                    lineWidth: tagColour.name == selectedColour ? 2 : 0)
+                            }
+                            .onTapGesture { selectedColour = tagColour.name }
+                            .accessibilityLabel(tagColour.name)
+                            .accessibilityAddTraits(
+                                tagColour.name == selectedColour ? [.isSelected] : []
+                            )
+                    }
+                }
+                .padding(.vertical, 4)
             }
             Button("Add") {
-                let newTag = Tag(name: name, colour: colour.rawValue)
-                onAdd(newTag)
+                onAdd(Tag(name: name, colour: selectedColour))
             }
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
 }
@@ -76,5 +83,5 @@ public struct TagListView: View {
 }
 
 #Preview {
-    TagListView().modelContainer(for: [Tag.self])
+    TagListView().modelContainer(previewContainer)
 }

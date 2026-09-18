@@ -17,13 +17,16 @@ class Settings {
 
 @Model
 class Tag {
-    var name: String
-    var colour: String
-    var selected: Bool = false
-    
-    init(name: String, colour: String, selected: Bool = false) {
+    var uuid: UUID = UUID()
+    var name: String = ""
+    var colour: String = ""
+    // Inverse of Session.tag. Nullify so deleting a tag detaches its history
+    // rather than deleting past sessions.
+    @Relationship(deleteRule: .nullify, inverse: \Session.tag)
+    var sessions: [Session]? = []
+
+    init(name: String, colour: String) {
         self.name = name
         self.colour = colour
-        self.selected = selected
     }
 }

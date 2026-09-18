@@ -7,22 +7,30 @@
 
 import SwiftUI
 
+enum AppTab: Hashable {
+    case timer, stats, settings
+}
+
 struct TabNavView: View {
+    @Environment(\.modelContext) private var context
+    @State private var selection: AppTab = .timer
+
     var body: some View {
-        TabView {
-            Tab("", systemImage: "tree") {
-                TimerView()
+        TabView(selection: $selection) {
+            Tab("Timer", systemImage: "timer", value: AppTab.timer) {
+                TimerView(onOpenStats: { selection = .stats })
             }
-            Tab("", systemImage: "chart.pie") {
+            Tab("Stats", systemImage: "chart.bar.fill", value: AppTab.stats) {
                 StatsView()
             }
-            Tab("", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 SettingsView()
             }
         }
+        .task { repairDuplicateTagUUIDs(context) }
     }
 }
 
 #Preview {
-    TabNavView().modelContainer(for: [Session.self, TimerState.self, Settings.self, Tag.self])
+    TabNavView().modelContainer(previewContainer)
 }
