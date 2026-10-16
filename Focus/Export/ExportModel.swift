@@ -11,7 +11,7 @@ import Foundation
 // MARK: - Configuration
 
 enum ExportRangeKind: String, CaseIterable, Identifiable {
-    case everything, thisYear
+    case everything, thisYear, custom
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum ExportRangeKind: String, CaseIterable, Identifiable {
         switch self {
         case .everything: return "Everything"
         case .thisYear:   return "This year"
+        case .custom:     return "Custom range"
         }
     }
 }
@@ -67,7 +68,12 @@ enum ExportDateFormat: String, CaseIterable, Identifiable {
 
 struct ExportConfig {
     var rangeKind: ExportRangeKind = .thisYear
+    /// Inclusive endpoints, only meaningful when rangeKind is .custom.
+    var customStart: Date = Date()
+    var customEnd: Date = Date()
     var granularity: ExportGranularity = .session
+    /// nil means every category.
+    var selectedCategoryIDs: Set<UUID>?
     var includeNotes = true
     var includeSeconds = false
     var dateFormat: ExportDateFormat = .iso
@@ -77,27 +83,41 @@ struct ExportConfig {
 struct ExportRow {
     let start: Date
     let duration: TimeInterval
+    let categoryID: UUID?
     let category: String
     let note: String
+}
+
+/// The category facts the pickers need, independent of SwiftData.
+struct ExportCategory: Identifiable {
+    let id: UUID
+    let name: String
+    let colour: String
+    let archivedAt: Date?
 }
 
 // MARK: - Range
 
 func exportRange(
-    kind: ExportRangeKind,
+    config: ExportConfig,
     earliest: Date?,
     now: Date = Date(),
     calendar: Calendar = .current
 ) -> DateRange {
-    let endExclusive = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
-        ?? calendar.startOfDay(for: now)
-    switch kind {
+    let today = calendar.startOfDay(for: now)
+    let endExclusive = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+    switch config.rangeKind {
     case .everything:
-        let start = calendar.startOfDay(for: earliest ?? now)
-        return DateRange(start: start, end: endExclusive)
+        return DateRange(start: calendar.startOfDay(for: earliest ?? now), end: endExclusive)
     case .thisYear:
-        let start = calendar.dateInterval(of: .year, for: now)?.start ?? calendar.startOfDay(for: now)
+        let start = calendar.dateInterval(of: .year, for: now)?.start ?? today
         return DateRange(start: start, end: endExclusive)
+    case .custom:
+        // Endpoints are inclusive whole local days, and never run past today.
+        let start = calendar.startOfDay(for: min(config.customStart, config.customEnd))
+        let lastDay = min(calendar.startOfDay(for: max(config.customStart, config.customEnd)), today)
+        let end = calendar.date(byAdding: .day, value: 1, to: lastDay) ?? endExclusive
+        return DateRange(start: start, end: max(end, calendar.date(byAdding: .day, value: 1, to: start) ?? end))
     }
 }
 
@@ -257,4 +277,123 @@ func estimatedExportBytes(rowCount: Int, config: ExportConfig) -> Int {
 
 func formatBytes(_ bytes: Int) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+}
+
+func formatHours(_ seconds: TimeInterval) -> String {
+    let hours = Int((seconds / 3600).rounded())
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .decimal
+    return "\(formatter.string(from: NSNumber(value: hours)) ?? "\(hours)")h"
+}
+
+// MARK: - Category stats
+
+struct ExportCategoryStat: Identifiable {
+    let id: UUID
+    let name: String
+    let colour: String
+    let sessions: Int
+    let seconds: TimeInterval
+    let archivedAt: Date?
+
+    var isArchived: Bool { archivedAt != nil }
+}
+
+/// Counts within the given rows, which are the sessions in the current export
+/// range — not lifetime totals. Most-used first, archived last.
+func exportCategoryStats(rows: [ExportRow], categories: [ExportCategory]) -> [ExportCategoryStat] {
+    var totals: [UUID: (sessions: Int, seconds: TimeInterval)] = [:]
+    for row in rows {
+        guard let id = row.categoryID else { continue }
+        var entry = totals[id] ?? (sessions: 0, seconds: 0)
+        entry.sessions += 1
+        entry.seconds += row.duration
+        totals[id] = entry
+    }
+    return categories
+        .map { category in
+            let entry = totals[category.id] ?? (sessions: 0, seconds: 0)
+            return ExportCategoryStat(
+                id: category.id,
+                name: category.name,
+                colour: category.colour,
+                sessions: entry.sessions,
+                seconds: entry.seconds,
+                archivedAt: category.archivedAt
+            )
+        }
+        .sorted { a, b in
+            if a.isArchived != b.isArchived { return !a.isArchived }
+            if a.seconds != b.seconds { return a.seconds > b.seconds }
+            return a.name < b.name
+        }
+}
+
+// MARK: - "In this range" summary
+
+struct ExportRangeSummary {
+    let sessions: Int
+    let totalSeconds: TimeInterval
+    let daysWithSessions: Int
+    let totalDays: Int
+    let byCategory: [ExportCategoryStat]
+}
+
+func exportRangeSummary(
+    rows: [ExportRow],
+    categories: [ExportCategory],
+    range: DateRange,
+    calendar: Calendar = .current
+) -> ExportRangeSummary {
+    ExportRangeSummary(
+        sessions: rows.count,
+        totalSeconds: rows.reduce(0) { $0 + $1.duration },
+        daysWithSessions: Set(rows.map { calendar.startOfDay(for: $0.start) }).count,
+        totalDays: range.dayCount,
+        byCategory: exportCategoryStats(rows: rows, categories: categories).filter { $0.sessions > 0 }
+    )
+}
+
+// MARK: - Range shortcuts
+
+struct ExportShortcut: Identifiable {
+    let id: String
+    let title: String
+    let start: Date
+    let end: Date
+}
+
+func exportShortcuts(now: Date = Date(), calendar: Calendar = .current) -> [ExportShortcut] {
+    let today = calendar.startOfDay(for: now)
+    func back(_ component: Calendar.Component, _ value: Int) -> Date {
+        calendar.date(byAdding: component, value: -value, to: today) ?? today
+    }
+
+    var shortcuts = [
+        ExportShortcut(id: "last30", title: "Last 30 days", start: back(.day, 29), end: today),
+        ExportShortcut(id: "lastQuarter", title: "Last quarter", start: back(.month, 3), end: today),
+        ExportShortcut(id: "lastYear", title: "Last year", start: back(.year, 1), end: today),
+    ]
+
+    // A whole prior calendar year, labelled from the actual year.
+    if let thisYearStart = calendar.dateInterval(of: .year, for: now)?.start,
+       let priorYearStart = calendar.date(byAdding: .year, value: -1, to: thisYearStart),
+       let priorYearEnd = calendar.date(byAdding: .day, value: -1, to: thisYearStart) {
+        let year = calendar.component(.year, from: priorYearStart)
+        shortcuts.append(
+            ExportShortcut(id: "year\(year)", title: "All of \(year)", start: priorYearStart, end: priorYearEnd)
+        )
+    }
+    return shortcuts
+}
+
+func matchedShortcut(
+    _ shortcuts: [ExportShortcut],
+    start: Date,
+    end: Date,
+    calendar: Calendar = .current
+) -> ExportShortcut? {
+    shortcuts.first {
+        calendar.isDate($0.start, inSameDayAs: start) && calendar.isDate($0.end, inSameDayAs: end)
+    }
 }

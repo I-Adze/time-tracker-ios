@@ -20,6 +20,7 @@ class Tag {
     var uuid: UUID = UUID()
     var name: String = ""
     var colour: String = ""
+    var archivedAt: Date?
     // Inverse of Session.tag. Nullify so deleting a tag detaches its history
     // rather than deleting past sessions.
     @Relationship(deleteRule: .nullify, inverse: \Session.tag)

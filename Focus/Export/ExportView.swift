@@ -34,11 +34,19 @@ struct ExportView: View {
     var showsCloseButton = false
 
     // Persisted: people export the same shape repeatedly.
+    @Query private var tags: [Tag]
+
     @AppStorage("exportRangeKind") private var rangeKind: ExportRangeKind = .thisYear
     @AppStorage("exportGranularity") private var granularity: ExportGranularity = .session
     @AppStorage("exportIncludeNotes") private var includeNotes = true
     @AppStorage("exportIncludeSeconds") private var includeSeconds = false
     @AppStorage("exportDateFormat") private var dateFormat: ExportDateFormat = .iso
+    @AppStorage("exportCustomStart") private var customStartStamp: Double = 0
+    @AppStorage("exportCustomEnd") private var customEndStamp: Double = 0
+    @AppStorage("exportCategoryIDs") private var categoryIDsRaw = ""
+
+    @State private var showCategories = false
+    @State private var showCustomRange = false
 
     private enum Phase { case configure, building, ready, empty, error }
 
@@ -61,27 +69,76 @@ struct ExportView: View {
     private var config: ExportConfig {
         ExportConfig(
             rangeKind: rangeKind,
+            customStart: customStart,
+            customEnd: customEnd,
             granularity: granularity,
+            selectedCategoryIDs: selectedCategoryIDs,
             includeNotes: includeNotes,
             includeSeconds: includeSeconds,
             dateFormat: dateFormat
         )
     }
 
-    private var earliest: Date? { sessions.map(\.startDate).min() }
-    private var range: DateRange { exportRange(kind: rangeKind, earliest: earliest) }
+    private var categories: [ExportCategory] {
+        tags.map {
+            ExportCategory(id: $0.uuid, name: $0.name, colour: $0.colour, archivedAt: $0.archivedAt)
+        }
+    }
 
-    private var rows: [ExportRow] {
+    /// Archived categories are excluded until explicitly ticked.
+    private var defaultCategoryIDs: Set<UUID> {
+        Set(categories.filter { $0.archivedAt == nil }.map(\.id))
+    }
+
+    private var selectedCategoryIDs: Set<UUID> {
+        let stored = Set(categoryIDsRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+        return stored.isEmpty ? defaultCategoryIDs : stored
+    }
+
+    private var categorySelection: Binding<Set<UUID>> {
+        Binding(
+            get: { selectedCategoryIDs },
+            set: { categoryIDsRaw = $0.map(\.uuidString).joined(separator: ",") }
+        )
+    }
+
+    private var customStart: Date {
+        customStartStamp > 0
+            ? Date(timeIntervalSince1970: customStartStamp)
+            : Calendar.current.date(byAdding: .day, value: -29, to: Calendar.current.startOfDay(for: Date()))
+                ?? Date()
+    }
+
+    private var customEnd: Date {
+        customEndStamp > 0
+            ? Date(timeIntervalSince1970: customEndStamp)
+            : Calendar.current.startOfDay(for: Date())
+    }
+
+    private var earliest: Date? { sessions.map(\.startDate).min() }
+    private var range: DateRange { exportRange(config: config, earliest: earliest) }
+
+    /// Every session in range, whatever its category — the basis for the picker counts.
+    private var rowsInRange: [ExportRow] {
         sessions
             .filter { range.contains($0.startDate) }
             .map {
                 ExportRow(
                     start: $0.startDate,
                     duration: $0.duration,
+                    categoryID: $0.tag?.uuid,
                     category: $0.tag?.name ?? "No category",
                     note: $0.notes ?? ""
                 )
             }
+    }
+
+    /// What will actually be written, once category selection is applied.
+    private var rows: [ExportRow] {
+        rowsInRange.filter { row in
+            guard let id = row.categoryID else { return true }
+            return selectedCategoryIDs.contains(id)
+        }
     }
 
     private var sessionCount: Int { rows.count }
@@ -126,6 +183,26 @@ struct ExportView: View {
             contentType: .commaSeparatedText,
             defaultFilename: file?.name.replacingOccurrences(of: ".csv", with: "")
         ) { _ in }
+        .sheet(isPresented: $showCategories) {
+            CategoriesPickerSheet(
+                stats: exportCategoryStats(rows: rowsInRange, categories: categories),
+                selection: categorySelection
+            )
+        }
+        .sheet(isPresented: $showCustomRange) {
+            CustomRangePickerSheet(
+                start: Binding(
+                    get: { customStart },
+                    set: { customStartStamp = $0.timeIntervalSince1970 }
+                ),
+                end: Binding(
+                    get: { customEnd },
+                    set: { customEndStamp = $0.timeIntervalSince1970 }
+                ),
+                summary: exportRangeSummary(rows: rows, categories: categories, range: range),
+                rangeLabel: exportRangeLabel(range)
+            )
+        }
     }
 
     // MARK: Groups
@@ -205,6 +282,42 @@ struct ExportView: View {
         .padding(.vertical, 11)
     }
 
+    private func pushRow(
+        title: String,
+        value: String? = nil,
+        selected: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.system(size: 16, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(.primary)
+                Spacer()
+                if let value {
+                    Text(value).font(.system(size: 15)).foregroundStyle(.secondary)
+                }
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+            }
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var categoriesValue: String {
+        selectedCategoryIDs.count == categories.count
+            ? "All \(categories.count)"
+            : "\(selectedCategoryIDs.count) of \(categories.count)"
+    }
+
     private var rangeGroup: some View {
         VStack(alignment: .leading, spacing: 6) {
             groupHeader("RANGE")
@@ -219,6 +332,14 @@ struct ExportView: View {
                     title: ExportRangeKind.thisYear.title,
                     selected: rangeKind == .thisYear
                 ) { rangeKind = .thisYear }
+                Divider()
+                pushRow(
+                    title: ExportRangeKind.custom.title,
+                    selected: rangeKind == .custom
+                ) {
+                    rangeKind = .custom
+                    showCustomRange = true
+                }
             }
             caption("\(exportRangeLabel(range)) · \(sessionsWord(sessionCount))")
         }
@@ -247,6 +368,8 @@ struct ExportView: View {
         VStack(alignment: .leading, spacing: 6) {
             groupHeader("COLUMNS")
             card {
+                pushRow(title: "Categories", value: categoriesValue) { showCategories = true }
+                Divider()
                 toggleRow("Include notes", isOn: $includeNotes)
                 Divider()
                 toggleRow(
