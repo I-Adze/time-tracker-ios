@@ -14,10 +14,20 @@ public struct StatsView: View {
     @AppStorage("statsPeriod") private var period: StatsPeriod = .week
     @State private var offset: Int = 0
     @State private var showExport = false
+    @State private var addRequest: AddRequest?
+    @State private var showAllSessions = false
 
     public var body: some View {
+        NavigationStack {
+            content
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $showAllSessions) { AllSessionsView() }
+        }
+    }
+
+    private var content: some View {
         let summary = computeStats(sessions: sessions, period: period, offset: offset)
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 PeriodPicker(period: $period)
@@ -28,10 +38,15 @@ public struct StatsView: View {
                         SummaryCard(summary: summary, period: period)
                         BreakdownCard(categories: summary.categories)
 
-                        Text(summary.listTitle)
-                            .font(.system(size: 20, weight: .bold))
-                            .padding(.horizontal, 4)
-                            .padding(.top, 8)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(summary.listTitle)
+                                .font(.system(size: 20, weight: .bold))
+                            Spacer()
+                            Button("See all") { showAllSessions = true }
+                                .font(.system(size: 17))
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
 
                         listView(summary.list)
                     } else {
@@ -40,7 +55,8 @@ public struct StatsView: View {
                             jump: nearestTracked(sessions: sessions, period: period, offset: offset),
                             onJump: { target in
                                 withAnimation(.easeInOut(duration: 0.2)) { offset = target }
-                            }
+                            },
+                            onAdd: { addRequest = AddRequest(day: lastDayToAdd) }
                         )
                     }
                 }
@@ -55,6 +71,7 @@ public struct StatsView: View {
         .sheet(isPresented: $showExport) {
             NavigationStack { ExportView(showsCloseButton: true) }
         }
+        .sheet(item: $addRequest) { AddSessionSheet(day: $0.day) }
         .animation(.easeInOut(duration: 0.2), value: offset)
         .onChange(of: period) { _, _ in offset = 0 }
         .simultaneousGesture(
@@ -70,6 +87,18 @@ public struct StatsView: View {
                 }
             }
         )
+    }
+
+    /// The current period adds the hour ending now; a past period pre-fills its last day.
+    private var lastDayToAdd: Date? {
+        guard offset > 0 else { return nil }
+        let range = period.range(offset: offset)
+        return Calendar.current.date(byAdding: .day, value: -1, to: range.end)
+    }
+
+    private struct AddRequest: Identifiable {
+        let id = UUID()
+        let day: Date?
     }
 
     @ViewBuilder
@@ -302,6 +331,7 @@ struct CategoryRow: View {
 
 struct SessionGroupsView: View {
     let groups: [DaySessions]
+    @State private var editing: Session?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -316,13 +346,16 @@ struct SessionGroupsView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(group.sessions.enumerated()), id: \.element.persistentModelID) { index, session in
                         if index > 0 { Divider() }
-                        SessionRow(session: session)
+                        Button { editing = session } label: { SessionRow(session: session) }
+                            .buttonStyle(.plain)
+                            .disabled(session.timerState != nil)
                     }
                 }
                 .padding(.horizontal, 16)
                 .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemGroupedBackground)))
             }
         }
+        .sheet(item: $editing) { SessionDetailSheet(session: $0) }
     }
 }
 
@@ -347,7 +380,8 @@ struct SessionRow: View {
             Text(DurationFormat.short(session.duration))
                 .font(.system(size: 16, weight: .semibold))
                 .monospacedDigit()
-            chevron
+            // The running session can't be opened, so it gets no chevron.
+            if session.timerState == nil { chevron }
         }
         .padding(.vertical, 13)
         .contentShape(Rectangle())
@@ -415,7 +449,7 @@ struct AggregateRowView: View {
 
 // MARK: - Shared row bits
 
-private func iconTile(colour: Color) -> some View {
+func iconTile(colour: Color) -> some View {
     RoundedRectangle(cornerRadius: 10)
         .fill(colour.opacity(0.12))
         .frame(width: 34, height: 34)
@@ -426,7 +460,7 @@ private func iconTile(colour: Color) -> some View {
         }
 }
 
-private var chevron: some View {
+var chevron: some View {
     Image(systemName: "chevron.right")
         .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(Color(.tertiaryLabel))
@@ -438,6 +472,7 @@ struct EmptyStateView: View {
     let isCurrentPeriod: Bool
     let jump: JumpTarget?
     let onJump: (Int) -> Void
+    let onAdd: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -484,10 +519,10 @@ struct EmptyStateView: View {
                 if isCurrentPeriod {
                     // The current period can be filled by tracking now.
                     filledButton("Start timer") { /* TODO: start timer (needs tab switch) */ }
-                    tintedButton("Add a past session") { /* TODO: manual add */ }
+                    tintedButton("Add a past session", action: onAdd)
                 } else {
                     // A past period can only be filled by adding a session by hand.
-                    filledButton("Add a past session") { /* TODO: manual add */ }
+                    filledButton("Add a past session", action: onAdd)
                 }
             }
             .padding(.top, 18)

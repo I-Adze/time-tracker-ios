@@ -15,6 +15,8 @@ struct TimerView: View {
 
     @AppStorage("selectedTagID") private var selectedTagID: UUID?
     @State private var showAddTag = false
+    @State private var showAddSession = false
+    @State private var editing: Session?
 
     var onOpenStats: () -> Void = {}
 
@@ -58,6 +60,8 @@ struct TimerView: View {
                 showAddTag = false
             }
         }
+        .sheet(isPresented: $showAddSession) { AddSessionSheet() }
+        .sheet(item: $editing) { SessionDetailSheet(session: $0) }
     }
 
     // MARK: Header
@@ -213,7 +217,7 @@ struct TimerView: View {
                 }
                 .disabled(selectedTag == nil)
                 Button {
-                    // TODO: add a past session (manual add)
+                    showAddSession = true
                 } label: {
                     Text("Add a past session")
                         .font(.system(size: 16, weight: .medium))
@@ -240,7 +244,9 @@ struct TimerView: View {
             VStack(spacing: 0) {
                 ForEach(Array(todaySessions.enumerated()), id: \.element.persistentModelID) { index, session in
                     if index > 0 { Divider() }
-                    SessionRow(session: session)
+                    Button { editing = session } label: { SessionRow(session: session) }
+                        .buttonStyle(.plain)
+                        .disabled(session.timerState != nil)
                 }
             }
             .padding(.horizontal, 16)
@@ -286,38 +292,6 @@ struct TimerView: View {
         for activity in Activity<FocusActivityAttributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
-    }
-}
-
-// MARK: - Tag chip
-
-private struct TagChip: View {
-    let tag: Tag
-    let isSelected: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(colourFor(tag.colour))
-                    .frame(width: 8, height: 8)
-                Text(tag.name)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.primary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(
-                Capsule().fill(isSelected
-                    ? Color(.secondarySystemGroupedBackground)
-                    : Color(.secondarySystemFill))
-            )
-            .overlay(
-                Capsule().strokeBorder(colourFor(tag.colour), lineWidth: isSelected ? 2 : 0)
-            )
-        }
-        .buttonStyle(.plain)
     }
 }
 

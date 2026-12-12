@@ -11,6 +11,146 @@ import Testing
 @testable import Focus
 
 @MainActor
+struct SessionDraftTests {
+    let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/London")!
+        return c
+    }()
+
+    func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    func makeContext() throws -> ModelContext {
+        let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        return ModelContext(container)
+    }
+
+    // MARK: Duration and validity
+
+    @Test func durationIsEndMinusStart() {
+        let draft = SessionDraft(tag: nil, start: date(19, 13), end: date(19, 14, 30))
+        #expect(draft.duration == 90 * 60)
+        #expect(draft.isValid(now: date(20, 10)))
+    }
+
+    @Test func endBeforeStartIsInvalid() {
+        let draft = SessionDraft(tag: nil, start: date(19, 14), end: date(19, 13))
+        #expect(draft.endsBeforeStart)
+        #expect(!draft.isValid(now: date(20, 10)))
+        #expect(draft.daySplit(calendar: calendar).isEmpty)
+    }
+
+    @Test func endEqualToStartIsInvalid() {
+        let draft = SessionDraft(tag: nil, start: date(19, 14), end: date(19, 14))
+        #expect(!draft.isValid(now: date(20, 10)))
+    }
+
+    @Test func endInTheFutureIsInvalid() {
+        let draft = SessionDraft(tag: nil, start: date(20, 9), end: date(20, 11))
+        #expect(!draft.isValid(now: date(20, 10)))
+    }
+
+    @Test func lastHourRoundsEndDownToFiveMinutes() {
+        let draft = SessionDraft.lastHour(tag: nil, now: date(20, 10, 23), calendar: calendar)
+        #expect(draft.end == date(20, 10, 20))
+        #expect(draft.start == date(20, 9, 20))
+    }
+
+    @Test func morningIsNineToTenOnThatDay() {
+        let draft = SessionDraft.morning(of: date(18, 15), tag: nil, calendar: calendar)
+        #expect(draft.start == date(18, 9))
+        #expect(draft.end == date(18, 10))
+    }
+
+    // MARK: Day split
+
+    @Test func sameDaySessionHasOnePart() {
+        let parts = SessionDraft(tag: nil, start: date(19, 13), end: date(19, 15)).daySplit(calendar: calendar)
+        #expect(parts.count == 1)
+        #expect(parts[0].seconds == 2 * 3600)
+    }
+
+    @Test func overnightSessionSplitsAtMidnight() {
+        let parts = SessionDraft(tag: nil, start: date(19, 22, 30), end: date(20, 1, 15)).daySplit(calendar: calendar)
+        #expect(parts.count == 2)
+        #expect(parts[0].day == date(19, 0))
+        #expect(parts[0].seconds == 90 * 60)
+        #expect(parts[1].day == date(20, 0))
+        #expect(parts[1].seconds == 75 * 60)
+    }
+
+    @Test func sessionAcrossTwoMidnightsHasThreeParts() {
+        let parts = SessionDraft(tag: nil, start: date(18, 23), end: date(20, 2)).daySplit(calendar: calendar)
+        #expect(parts.map(\.seconds) == [3600, 24 * 3600, 2 * 3600])
+    }
+
+    @Test func sessionEndingAtMidnightStaysOnOneDay() {
+        let parts = SessionDraft(tag: nil, start: date(19, 22), end: date(20, 0)).daySplit(calendar: calendar)
+        #expect(parts.count == 1)
+    }
+
+    // MARK: Overlap
+
+    @Test func findsOverlappingSession() throws {
+        let context = try makeContext()
+        let work = Session(startDate: date(19, 14), tag: nil, duration: 90 * 60)
+        context.insert(work)
+        let draft = SessionDraft(tag: nil, start: date(19, 13), end: date(19, 15))
+        #expect(draft.overlapping(in: [work], now: date(20, 10)) === work)
+    }
+
+    @Test func touchingSessionsDoNotOverlap() throws {
+        let context = try makeContext()
+        let work = Session(startDate: date(19, 14), tag: nil, duration: 90 * 60)
+        context.insert(work)
+        let draft = SessionDraft(tag: nil, start: date(19, 13), end: date(19, 14))
+        #expect(draft.overlapping(in: [work], now: date(20, 10)) == nil)
+    }
+
+    @Test func editedSessionIsNotItsOwnOverlap() throws {
+        let context = try makeContext()
+        let session = Session(startDate: date(19, 14), tag: nil, duration: 3600)
+        context.insert(session)
+        try context.save()
+        let draft = SessionDraft(session: session)
+        #expect(draft.overlapping(in: [session], excluding: session, now: date(20, 10)) == nil)
+    }
+
+    @Test func runningSessionCountsUntilNow() throws {
+        let context = try makeContext()
+        let running = Session(startDate: date(20, 9), tag: nil)
+        context.insert(TimerState(session: running))
+        let draft = SessionDraft(tag: nil, start: date(20, 9, 30), end: date(20, 9, 45))
+        #expect(draft.overlapping(in: [running], now: date(20, 10)) === running)
+    }
+
+    // MARK: Apply
+
+    @Test func applyWritesFieldsAndDropsBlankNotes() throws {
+        let context = try makeContext()
+        let session = Session(startDate: date(19, 9), tag: nil, duration: 60)
+        context.insert(session)
+        var draft = SessionDraft(session: session)
+        draft.start = date(19, 22, 30)
+        draft.end = date(20, 1, 15)
+        draft.notes = "   "
+        draft.apply(to: session)
+        #expect(session.startDate == date(19, 22, 30))
+        #expect(session.duration == 165 * 60)
+        #expect(session.notes == nil)
+
+        draft.notes = "  Chapter 4  "
+        draft.apply(to: session)
+        #expect(session.notes == "Chapter 4")
+    }
+}
+
+// MARK: - Import
+
+@MainActor
 struct ImportTests {
     let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -245,5 +385,107 @@ struct ImportTests {
         #expect(try await task.value == nil)
         #expect(try context.fetch(FetchDescriptor<Session>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<Focus.Tag>()).isEmpty)
+    }
+}
+
+@MainActor
+struct SessionHistoryTests {
+    let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/London")!
+        return c
+    }()
+
+    func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    func makeContext() throws -> ModelContext {
+        let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        return ModelContext(container)
+    }
+
+    func session(_ context: ModelContext, _ start: Date, minutes: Double, tag: Focus.Tag? = nil, notes: String? = nil) -> Session {
+        let s = Session(startDate: start, tag: tag, duration: minutes * 60)
+        s.notes = notes
+        context.insert(s)
+        return s
+    }
+
+    @Test func groupsNewestDayFirstAndNewestRowFirst() throws {
+        let context = try makeContext()
+        let a = session(context, date(18, 9), minutes: 60)
+        let b = session(context, date(19, 14), minutes: 30)
+        let c = session(context, date(19, 9), minutes: 45)
+        let days = historyDays([a, b, c], now: date(22, 12), calendar: calendar)
+        #expect(days.map(\.day) == [date(19, 0), date(18, 0)])
+        #expect(days[0].rows.map(\.session.startDate) == [date(19, 14), date(19, 9)])
+        #expect(days[0].total == 75 * 60)
+        #expect(days[0].rows[0].subtitle(calendar: calendar) == "14:00 – 14:30")
+    }
+
+    @Test func overnightSessionAppearsOnBothDays() throws {
+        let context = try makeContext()
+        let s = session(context, date(18, 22, 40), minutes: 135)
+        let days = historyDays([s], now: date(22, 12), calendar: calendar)
+        #expect(days.count == 2)
+        let thu = days[0], wed = days[1]
+        #expect(wed.total == 80 * 60)
+        #expect(thu.total == 55 * 60)
+        #expect(wed.rows[0].subtitle(calendar: calendar) == "22:40 – 00:55 next day · 2h 15m in all")
+        #expect(thu.rows[0].subtitle(calendar: calendar) == "Continued from Wed 22:40 · ends 00:55")
+    }
+
+    @Test func continuationSortsBelowThatDaysLaterSessions() throws {
+        let context = try makeContext()
+        let overnight = session(context, date(18, 23), minutes: 120)
+        let morning = session(context, date(19, 9), minutes: 60)
+        let thu = historyDays([overnight, morning], now: date(22, 12), calendar: calendar)[0]
+        #expect(thu.rows.map(\.isContinuation) == [false, true])
+    }
+
+    @Test func sessionOverThreeDaysNamesTheEndDay() throws {
+        let context = try makeContext()
+        let s = session(context, date(18, 22), minutes: 27 * 60)
+        let days = historyDays([s], now: date(22, 12), calendar: calendar)
+        #expect(days.count == 3)
+        #expect(days.map(\.total) == [3600, 24 * 3600, 2 * 3600])
+        #expect(days[2].rows[0].subtitle(calendar: calendar) == "22:00 – Fri 01:00 · 27h 00m in all")
+        #expect(days[1].rows[0].subtitle(calendar: calendar) == "Continued from Wed 22:00 · ends Fri 01:00")
+    }
+
+    @Test func runningSessionCountsUntilNow() throws {
+        let context = try makeContext()
+        let s = session(context, date(22, 9, 14), minutes: 0)
+        let timer = TimerState(session: s)
+        context.insert(timer)
+        s.timerState = timer
+        let days = historyDays([s], now: date(22, 10, 21), calendar: calendar)
+        #expect(days[0].rows[0].isLive)
+        #expect(days[0].total == 67 * 60)
+        #expect(days[0].rows[0].subtitle(calendar: calendar) == "09:14 – now")
+    }
+
+    @Test func noteFollowsTheTimes() throws {
+        let context = try makeContext()
+        let s = session(context, date(19, 12, 30), minutes: 40, notes: "Lunch walk")
+        let row = historyDays([s], now: date(22, 12), calendar: calendar)[0].rows[0]
+        #expect(row.subtitle(calendar: calendar) == "12:30 – 13:10 · Lunch walk")
+    }
+
+    @Test func filtersByTagAndNotes() throws {
+        let context = try makeContext()
+        let work = Focus.Tag(name: "Work", colour: "blue")
+        let study = Focus.Tag(name: "Study", colour: "green")
+        context.insert(work); context.insert(study)
+        let a = session(context, date(19, 9), minutes: 60, tag: work, notes: "Quarterly report")
+        let b = session(context, date(19, 11), minutes: 60, tag: study, notes: "Chapter 4")
+        let c = session(context, date(19, 13), minutes: 60, tag: work)
+        let all = [a, b, c]
+        #expect(filterSessions(all, tag: nil, search: "").count == 3)
+        #expect(filterSessions(all, tag: work.persistentModelID, search: "").map(\.startDate) == [a.startDate, c.startDate])
+        #expect(filterSessions(all, tag: nil, search: "chapter").map(\.startDate) == [b.startDate])
+        #expect(filterSessions(all, tag: study.persistentModelID, search: "report").isEmpty)
     }
 }
