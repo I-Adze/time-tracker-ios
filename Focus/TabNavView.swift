@@ -28,9 +28,6 @@ struct TabNavView: View {
             }
         }
         .task {
-            #if DEBUG
-            seedImportClashesIfRequested(context)
-            #endif
             repairDuplicateTagUUIDs(context)
         }
     }
