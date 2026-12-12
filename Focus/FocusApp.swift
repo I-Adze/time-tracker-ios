@@ -12,6 +12,9 @@ struct FocusApp: App {
     var body: some Scene {
         WindowGroup {
             TabNavView()
+                #if DEBUG
+                .uiTestEnvironment()
+                #endif
         }.modelContainer(for: [Session.self, TimerState.self, Settings.self, Tag.self])
     }
 }

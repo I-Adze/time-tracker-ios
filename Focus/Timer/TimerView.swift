@@ -120,6 +120,7 @@ struct TimerView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("newTag")
             }
             .padding(.horizontal, 1)
         }
@@ -172,6 +173,7 @@ struct TimerView: View {
                 Text(elapsed.map(DurationFormat.clock) ?? "00:00")
                     .font(.system(size: digitsSize, weight: .bold))
                     .monospacedDigit()
+                    .accessibilityIdentifier("timerClock")
                 if completedHours >= 1 {
                     PipsView(count: completedHours, colour: colour)
                 }
@@ -247,6 +249,7 @@ struct TimerView: View {
                     Button { editing = session } label: { SessionRow(session: session) }
                         .buttonStyle(.plain)
                         .disabled(session.timerState != nil)
+                        .accessibilityIdentifier("sessionRow")
                 }
             }
             .padding(.horizontal, 16)

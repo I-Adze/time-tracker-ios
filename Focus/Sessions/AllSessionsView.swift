@@ -105,6 +105,7 @@ private struct HistoryListRow: View {
         Button(action: onOpen) { HistoryRowView(row: row) }
             .buttonStyle(.plain)
             .disabled(row.isLive)
+            .accessibilityIdentifier("sessionRow")
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if !row.isLive {
                     // Not role: .destructive, which removes the row before the confirm.

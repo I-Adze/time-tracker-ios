@@ -120,7 +120,9 @@ struct SessionForm<Header: View, Footer: View>: View {
 
             Section {
                 DatePicker("Starts", selection: $draft.start, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    .accessibilityIdentifier("starts")
                 DatePicker("Ends", selection: $draft.end, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    .accessibilityIdentifier("ends")
                 HStack {
                     Text("Duration")
                     Spacer()
@@ -146,6 +148,7 @@ struct SessionForm<Header: View, Footer: View>: View {
             Section("Note") {
                 TextField("What did you work on? (optional)", text: $draft.notes, axis: .vertical)
                     .lineLimit(3...6)
+                    .accessibilityIdentifier("note")
             }
 
             footer
@@ -217,6 +220,7 @@ struct TagChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("tagChip.\(tag.name)")
     }
 }
 
