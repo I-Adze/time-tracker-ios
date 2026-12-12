@@ -1,3 +1,7 @@
 build/
 
 design-handoffs/
+
+# Local macOS and Xcode state
+.DS_Store
+xcuserdata/

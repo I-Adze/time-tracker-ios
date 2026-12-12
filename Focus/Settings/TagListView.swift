@@ -48,7 +48,7 @@ struct AddTagSheet: View {
                 .padding(.vertical, 4)
             }
             Button("Add") {
-                onAdd(Tag(name: name, colour: selectedColour))
+                onAdd(Tag(name: name.trimmingCharacters(in: .whitespacesAndNewlines), colour: selectedColour))
             }
             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         }

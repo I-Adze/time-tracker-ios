@@ -9,6 +9,10 @@ import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
+    var onOpenStats: () -> Void = {}
+
+    @State private var showImport = false
+
     var body: some View {
         NavigationStack {
             Form {
@@ -25,8 +29,20 @@ struct SettingsView: View {
                             Text("Export CSV")
                         }
                     }
+                    Button {
+                        showImport = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "square.and.arrow.down")
+                            Text("Import CSV")
+                        }
+                    }
+                    .tint(.primary)
                 })
             }.navigationTitle(Text("Settings"))
+            .sheet(isPresented: $showImport) {
+                ImportView(onOpenStats: onOpenStats)
+            }
         }
 
     }

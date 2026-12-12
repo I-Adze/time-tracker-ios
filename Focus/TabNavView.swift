@@ -24,10 +24,12 @@ struct TabNavView: View {
                 StatsView()
             }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
-                SettingsView()
+                SettingsView(onOpenStats: { selection = .stats })
             }
         }
-        .task { repairDuplicateTagUUIDs(context) }
+        .task {
+            repairDuplicateTagUUIDs(context)
+        }
     }
 }
 

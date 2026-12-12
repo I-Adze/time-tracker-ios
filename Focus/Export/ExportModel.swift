@@ -170,6 +170,9 @@ func csvHeader(_ config: ExportConfig) -> [String] {
         if config.includeSeconds { columns.append("duration_seconds") }
         columns.append("category")
         if config.includeNotes { columns.append("note") }
+        // Exact moments with their UTC offset, so a re-import lands at the same time
+        // whatever time zone the phone is in. Last, so spreadsheet layouts don't shift.
+        columns += ["start_iso", "end_iso"]
         return columns
     case .dayCategory:
         var columns = ["date", "category", "duration"]
@@ -188,6 +191,10 @@ private func csvField(_ value: String) -> String {
 /// Rows as field arrays, ascending by start time.
 func csvRows(_ rows: [ExportRow], config: ExportConfig, calendar: Calendar = .current) -> [[String]] {
     let time = DateFormatter(); time.dateFormat = "HH:mm"
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime]
+    // Each moment gets the offset in force on its own date, so summer and winter rows differ.
+    iso.timeZone = calendar.timeZone
 
     switch config.granularity {
     case .session:
@@ -203,6 +210,7 @@ func csvRows(_ rows: [ExportRow], config: ExportConfig, calendar: Calendar = .cu
             if config.includeSeconds { fields.append(String(Int(row.duration.rounded()))) }
             fields.append(row.category)
             if config.includeNotes { fields.append(row.note) }
+            fields += [iso.string(from: row.start), iso.string(from: end)]
             return fields
         }
 
@@ -272,7 +280,9 @@ func csvPreviewLines(rows: [ExportRow], config: ExportConfig) -> [String] {
 
 func estimatedExportBytes(rowCount: Int, config: ExportConfig) -> Int {
     let header = csvHeader(config).joined(separator: ",").utf8.count + 2
-    return header + rowCount * 46
+    // A typical session row is ~46 bytes, plus ~52 for the two ISO timestamps.
+    let perRow = config.granularity == .session ? 98 : 46
+    return header + rowCount * perRow
 }
 
 func formatBytes(_ bytes: Int) -> String {

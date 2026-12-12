@@ -14,6 +14,8 @@ class Session {
     var duration: TimeInterval = 0
     var tag: Tag?
     var notes: String?
+    /// The Forest tree planted for this session, kept from imports in case it's useful later.
+    var treeType: String?
     // Inverse of TimerState.session so CloudKit can mirror the relationship.
     var timerState: TimerState?
 
