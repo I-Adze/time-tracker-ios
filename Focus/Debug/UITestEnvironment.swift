@@ -18,9 +18,9 @@ import SwiftUI
 extension View {
     @ViewBuilder
     func uiTestEnvironment() -> some View {
+        // The test store itself is picked up by AppStore.
         if let environment = UITestEnvironment.current {
-            modelContainer(environment.container)
-                .defaultAppStorage(environment.defaults)
+            defaultAppStorage(environment.defaults)
         } else {
             self
         }
@@ -28,7 +28,7 @@ extension View {
 }
 
 @MainActor
-private struct UITestEnvironment {
+struct UITestEnvironment {
     let container: ModelContainer
     let defaults: UserDefaults
 

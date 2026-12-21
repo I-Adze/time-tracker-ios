@@ -14,6 +14,8 @@
 		5BFC177430533C93005A9BC0 /* FocusActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFC177230533C93005A9BC0 /* FocusActivityAttributes.swift */; };
 		5BFC177630533D01005A9BC0 /* Colour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFC177530533D01005A9BC0 /* Colour.swift */; };
 		5BFC177730533D01005A9BC0 /* Colour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFC177530533D01005A9BC0 /* Colour.swift */; };
+		5BFC177930533E01005A9BC0 /* StopSessionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFC177830533E01005A9BC0 /* StopSessionIntent.swift */; };
+		5BFC177A30533E01005A9BC0 /* StopSessionIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFC177830533E01005A9BC0 /* StopSessionIntent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,6 +65,7 @@
 		5BFC175A30533BB2005A9BC0 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		5BFC177230533C93005A9BC0 /* FocusActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusActivityAttributes.swift; sourceTree = "<group>"; };
 		5BFC177530533D01005A9BC0 /* Colour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Colour.swift; path = Focus/Colour.swift; sourceTree = "<group>"; };
+		5BFC177830533E01005A9BC0 /* StopSessionIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopSessionIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -144,6 +147,7 @@
 			isa = PBXGroup;
 			children = (
 				5BFC177230533C93005A9BC0 /* FocusActivityAttributes.swift */,
+				5BFC177830533E01005A9BC0 /* StopSessionIntent.swift */,
 				5BFC177530533D01005A9BC0 /* Colour.swift */,
 				5B5CDB492EC12CE0000764D4 /* Focus */,
 				5B5CDB572EC12CE1000764D4 /* FocusTests */,
@@ -357,6 +361,7 @@
 			files = (
 				5BFC177630533D01005A9BC0 /* Colour.swift in Sources */,
 				5BFC177330533C93005A9BC0 /* FocusActivityAttributes.swift in Sources */,
+				5BFC177930533E01005A9BC0 /* StopSessionIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,6 +385,7 @@
 			files = (
 				5BFC177730533D01005A9BC0 /* Colour.swift in Sources */,
 				5BFC177430533C93005A9BC0 /* FocusActivityAttributes.swift in Sources */,
+				5BFC177A30533E01005A9BC0 /* StopSessionIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

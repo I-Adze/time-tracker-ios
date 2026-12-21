@@ -4,99 +4,70 @@
 //
 
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
-// MARK: - Lap maths (derived from the session start at render time)
+// A Live Activity's views only run when the activity starts or is updated, and the app can't
+// send updates while it's suspended. So anything that changes over time has to be a view the
+// system animates by itself; don't calculate it from the current time.
 
-private struct Lap {
-    let completedHours: Int
-    let sweep: Double        // 0...1 through the current hour
-    let hourStart: Date
-    let hourEnd: Date
-    let minuteInHour: Int
-}
+// MARK: - Lap ring
 
-private func lap(from start: Date, now: Date = Date()) -> Lap {
-    let elapsed = max(0, now.timeIntervalSince(start))
-    let completed = Int(elapsed / 3600)
-    let hourStart = start.addingTimeInterval(Double(completed) * 3600)
-    let inHour = elapsed - Double(completed) * 3600
-    return Lap(
-        completedHours: completed,
-        sweep: inHour / 3600,
-        hourStart: hourStart,
-        hourEnd: hourStart.addingTimeInterval(3600),
-        minuteInHour: Int(inHour / 60)
-    )
-}
-
-private func hoursMinutes(from start: Date, now: Date = Date()) -> String {
-    let total = Int(max(0, now.timeIntervalSince(start)))
-    return "\(total / 3600):\(String(format: "%02d", (total % 3600) / 60))"
-}
-
-private func hourOrdinal(_ completedHours: Int) -> String {
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .ordinal
-    return formatter.string(from: NSNumber(value: completedHours + 1)) ?? "\(completedHours + 1)th"
-}
-
-private func statusLine(start: Date) -> String {
-    let completed = lap(from: start).completedHours
-    let time = start.formatted(date: .omitted, time: .shortened)
-    return completed == 0 ? "Since \(time)" : "\(hourOrdinal(completed)) hour · since \(time)"
-}
-
-// MARK: - Reusable ring + pips
-
+/// A ring that fills over the first four hours, one quarter per hour, without needing updates.
+///
+/// It's the system's self-filling ring, with gaps cut at each hour mark. After four hours it
+/// stays full while the clock keeps counting.
 private struct LapRing: View {
     let start: Date
     let colour: Color
-    var lineWidth: CGFloat = 7
-    var bankedAlpha: Double = 0.30
-    var core: Color = .clear
-    var showPips: Bool = false
+    /// The width of the gaps between hours, in points.
+    var gap: CGFloat = 3
+
+    private static let hourLength: TimeInterval = 3600
 
     var body: some View {
-        let info = lap(from: start)
-        ZStack {
-            Circle().stroke(
-                info.completedHours >= 1 ? colour.opacity(bankedAlpha) : Color.white.opacity(0.16),
-                lineWidth: lineWidth
-            )
-            Circle()
-                .trim(from: 0, to: info.sweep)
-                .stroke(colour, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if core != .clear {
-                Circle().fill(core).padding(lineWidth + 1)
-            }
-            if showPips, info.completedHours >= 1 {
-                PipRow(count: info.completedHours, colour: colour)
-            }
+        ProgressView(timerInterval: start...start.addingTimeInterval(4 * Self.hourLength), countsDown: false) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
         }
+        .progressViewStyle(.circular)
+        .tint(colour)
+        .mask(HourGaps(width: gap).fill(style: FillStyle(eoFill: true)))
     }
 }
 
-private struct PipRow: View {
-    let count: Int
-    let colour: Color
+/// A square with a cross cut out of it, leaving gaps at 12, 3, 6 and 9 o'clock on a ring.
+private struct HourGaps: Shape {
+    let width: CGFloat
 
-    var body: some View {
-        HStack(spacing: 3) {
-            if count <= 5 {
-                ForEach(0..<count, id: \.self) { _ in
-                    Circle().fill(colour).frame(width: 4, height: 4)
-                }
-            } else {
-                Text("5 +")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(colour)
-            }
-        }
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        path.addRect(CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: rect.height))
+        path.addRect(CGRect(x: rect.minX, y: rect.midY - width / 2, width: rect.width, height: width))
+        return path
     }
 }
+
+// MARK: - Text
+
+private struct ElapsedClock: View {
+    let start: Date
+
+    var body: some View {
+        Text(timerInterval: start...start.addingTimeInterval(86_400), countsDown: false)
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(.white)
+    }
+}
+
+private func statusLine(start: Date) -> String {
+    "Since \(start.formatted(date: .omitted, time: .shortened))"
+}
+
+private let lockScreenBackground = Color(red: 38 / 255, green: 40 / 255, blue: 46 / 255)
 
 // MARK: - Widget
 
@@ -105,14 +76,14 @@ struct FocusTrackerWidgetLiveActivity: Widget {
         ActivityConfiguration(for: FocusActivityAttributes.self) { context in
             lockScreen(context)
                 .padding(16)
-                .activityBackgroundTint(Color(red: 38 / 255, green: 40 / 255, blue: 46 / 255))
+                .activityBackgroundTint(lockScreenBackground)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let colour = colourFor(context.attributes.tagColour)
             let start = context.state.startDate
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LapRing(start: start, colour: colour, lineWidth: 6, core: .black, showPips: true)
+                    LapRing(start: start, colour: colour)
                         .frame(width: 52, height: 52)
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -126,25 +97,23 @@ struct FocusTrackerWidgetLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: start...start.addingTimeInterval(86_400), countsDown: false)
+                    ElapsedClock(start: start)
                         .font(.system(size: 26, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
                         .frame(width: 96)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    stopButton(full: true)
+                    stopButton
                 }
             } compactLeading: {
-                LapRing(start: start, colour: colour, lineWidth: 3, core: .black)
+                LapRing(start: start, colour: colour, gap: 2)
                     .frame(width: 18, height: 18)
             } compactTrailing: {
-                Text(hoursMinutes(from: start))
+                // Wide enough for h:mm:ss, which this clock shows after the first hour.
+                ElapsedClock(start: start)
                     .font(.system(size: 15, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .frame(width: 64)
             } minimal: {
-                LapRing(start: start, colour: colour, lineWidth: 3, core: .black)
+                LapRing(start: start, colour: colour, gap: 2)
                     .frame(width: 19, height: 19)
             }
         }
@@ -157,24 +126,9 @@ struct FocusTrackerWidgetLiveActivity: Widget {
         let colour = colourFor(context.attributes.tagColour)
         let start = context.state.startDate
         VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color.accentColor)
-                    .frame(width: 16, height: 16)
-                Text("TIME TRACKER")
-                    .font(.system(size: 13, weight: .semibold))
-                    .tracking(0.3)
-                    .foregroundStyle(.white.opacity(0.6))
-                Spacer()
-                Text(start, style: .time)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-
-            HStack(spacing: 16) {
-                LapRing(start: start, colour: colour, lineWidth: 7,
-                        core: Color(red: 38 / 255, green: 42 / 255, blue: 49 / 255), showPips: true)
-                    .frame(width: 64, height: 64)
+            HStack(spacing: 14) {
+                LapRing(start: start, colour: colour)
+                    .frame(width: 54, height: 54)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.tagName)
                         .font(.system(size: 19, weight: .bold))
@@ -184,49 +138,29 @@ struct FocusTrackerWidgetLiveActivity: Widget {
                         .foregroundStyle(.white.opacity(0.6))
                 }
                 Spacer()
-                Text(timerInterval: start...start.addingTimeInterval(86_400), countsDown: false)
+                ElapsedClock(start: start)
                     .font(.system(size: 30, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
             }
-
-            HStack(spacing: 12) {
-                let info = lap(from: start)
-                ProgressView(timerInterval: info.hourStart...info.hourEnd, countsDown: false) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.linear)
-                .tint(colour)
-                Text("\(String(format: "%02d", info.minuteInHour)) / 60m")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.5))
-                stopButton(full: false)
-            }
+            stopButton
         }
     }
 
-    // MARK: Stop control (styled; interactive in a later step)
+    // MARK: Stop control
 
-    private func stopButton(full: Bool) -> some View {
-        Text(full ? "Stop & save" : "Stop")
-            .font(.system(size: full ? 15 : 14, weight: .semibold))
-            .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.52))
-            .frame(maxWidth: full ? .infinity : nil)
-            .padding(.vertical, full ? 13 : 8)
-            .padding(.horizontal, full ? 0 : 16)
-            .background(
-                Group {
-                    if full {
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color(red: 1, green: 0.21, blue: 0.37).opacity(0.2))
-                    } else {
-                        Capsule().fill(Color(red: 1, green: 0.21, blue: 0.37).opacity(0.22))
-                    }
-                }
-            )
+    /// Stops and saves the session in the background, without opening the app.
+    private var stopButton: some View {
+        Button(intent: StopSessionIntent()) {
+            Text("Stop & save")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.52))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color(red: 1, green: 0.21, blue: 0.37).opacity(0.2))
+                )
+        }
+        .buttonStyle(.plain)
     }
 }
 
