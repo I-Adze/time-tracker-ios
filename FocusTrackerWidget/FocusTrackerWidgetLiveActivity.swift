@@ -4,6 +4,7 @@
 //
 
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -144,18 +145,22 @@ struct FocusTrackerWidgetLiveActivity: Widget {
         }
     }
 
-    // MARK: Stop control (styled; interactive in a later step)
+    // MARK: Stop control
 
+    /// Stops and saves the session in the background, without opening the app.
     private var stopButton: some View {
-        Text("Stop & save")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.52))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color(red: 1, green: 0.21, blue: 0.37).opacity(0.2))
-            )
+        Button(intent: StopSessionIntent()) {
+            Text("Stop & save")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.52))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color(red: 1, green: 0.21, blue: 0.37).opacity(0.2))
+                )
+        }
+        .buttonStyle(.plain)
     }
 }
 

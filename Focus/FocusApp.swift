@@ -15,6 +15,6 @@ struct FocusApp: App {
                 #if DEBUG
                 .uiTestEnvironment()
                 #endif
-        }.modelContainer(for: [Session.self, TimerState.self, Settings.self, Tag.self])
+        }.modelContainer(AppStore.container)
     }
 }

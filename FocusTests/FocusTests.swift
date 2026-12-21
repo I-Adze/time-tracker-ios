@@ -489,3 +489,152 @@ struct SessionHistoryTests {
         #expect(filterSessions(all, tag: study.persistentModelID, search: "report").isEmpty)
     }
 }
+
+/// Data saved before AppStore existed must open through it, all present and unchanged.
+@MainActor
+struct StoreUpgradeTests {
+    /// Every stored field, in a form that can be compared before and after.
+    struct Snapshot: Equatable {
+        struct SessionRow: Equatable {
+            let start: Date
+            let duration: TimeInterval
+            let notes: String?
+            let treeType: String?
+            let tagUUID: UUID?
+            let isRunning: Bool
+        }
+        struct TagRow: Equatable {
+            let uuid: UUID
+            let name: String
+            let colour: String
+            let archivedAt: Date?
+            let sessionStarts: [Date]
+        }
+        let sessions: [SessionRow]
+        let tags: [TagRow]
+        let runningSessionStarts: [Date?]
+        let settingsCount: Int
+
+        init(_ context: ModelContext) throws {
+            sessions = try context.fetch(FetchDescriptor<Session>()).map {
+                SessionRow(
+                    start: $0.startDate, duration: $0.duration, notes: $0.notes, treeType: $0.treeType,
+                    tagUUID: $0.tag?.uuid, isRunning: $0.timerState != nil
+                )
+            }
+            .sorted { $0.start < $1.start }
+            tags = try context.fetch(FetchDescriptor<Focus.Tag>()).map {
+                TagRow(
+                    uuid: $0.uuid, name: $0.name, colour: $0.colour, archivedAt: $0.archivedAt,
+                    sessionStarts: ($0.sessions ?? []).map(\.startDate).sorted()
+                )
+            }
+            .sorted { $0.name < $1.name }
+            runningSessionStarts = try context.fetch(FetchDescriptor<TimerState>()).map { $0.session?.startDate }
+            settingsCount = try context.fetchCount(FetchDescriptor<Settings>())
+        }
+    }
+
+    let base = Date(timeIntervalSince1970: 1_795_000_000) // 2026-11-17
+
+    func hours(_ n: Double) -> Date { base.addingTimeInterval(n * 3600) }
+
+    /// Fills a store the way the app did before AppStore: `.modelContainer(for:)` with the
+    /// four models and a plain configuration, here pointed at a temporary file.
+    func writeCurrentFormat(to url: URL) throws -> Snapshot {
+        let container = try ModelContainer(
+            for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
+            configurations: ModelConfiguration(url: url)
+        )
+        let context = ModelContext(container)
+
+        let work = Focus.Tag(name: "Work", colour: "blue")
+        let study = Focus.Tag(name: "Study", colour: "green")
+        let old = Focus.Tag(name: "Old project", colour: "slate")
+        old.archivedAt = hours(-24)
+        let imported = Focus.Tag(name: "Reading", colour: "coral") // as made by CSV import
+        [work, study, old, imported].forEach(context.insert)
+
+        context.insert(Session(startDate: hours(0), tag: work, duration: 90 * 60))
+        let noted = Session(startDate: hours(3), tag: study, duration: 45 * 60)
+        noted.notes = "Chapter 4"
+        context.insert(noted)
+        context.insert(Session(startDate: hours(5), tag: nil, duration: 20 * 60))
+        context.insert(Session(startDate: hours(-20), tag: old, duration: 60 * 60))
+        // Crosses midnight: 23:00 to 01:00.
+        context.insert(Session(startDate: hours(14), tag: work, duration: 2 * 3600))
+        let fromImport = Session(startDate: hours(30), tag: imported, duration: 25 * 60)
+        fromImport.treeType = "Cedar"
+        context.insert(fromImport)
+        context.insert(TimerState(session: Session(startDate: hours(48), tag: work)))
+        context.insert(Settings())
+
+        try context.save()
+        return try Snapshot(context)
+    }
+
+    @Test func existingDataOpensUnchangedThroughAppStore() throws {
+        let folder = URL.temporaryDirectory.appending(path: "StoreUpgradeTests-\(UUID())", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "default.store")
+
+        let before = try writeCurrentFormat(to: url)
+        let after = try Snapshot(ModelContext(AppStore.makeContainer(configuration: ModelConfiguration(url: url))))
+
+        // Guards against a setup that quietly saved nothing.
+        #expect(before.sessions.count == 7)
+        #expect(before.tags.count == 4)
+        #expect(before.runningSessionStarts == [hours(48)])
+        #expect(before.settingsCount == 1)
+        #expect(after == before)
+    }
+
+    @Test func appStoreUsesTheSameFileAsBefore() {
+        // ModelConfiguration() is what `.modelContainer(for:)` used, so this is the existing store.
+        let before = ModelConfiguration()
+        #expect(AppStore.defaultConfiguration.url == before.url)
+        #expect(AppStore.defaultConfiguration.name == before.name)
+    }
+}
+
+@MainActor
+struct SessionTimerTests {
+    @Test func stopSavesTheRunningSessionWithItsLength() throws {
+        let container = try ModelContainer(
+            for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        let work = Focus.Tag(name: "Work", colour: "blue")
+        context.insert(work)
+        let start = Date(timeIntervalSince1970: 1_795_000_000)
+        context.insert(TimerState(session: Session(startDate: start, tag: work)))
+        try context.save()
+
+        SessionTimer.stop(in: context, at: start.addingTimeInterval(30 * 60))
+
+        #expect(try context.fetchCount(FetchDescriptor<TimerState>()) == 0)
+        let sessions = try context.fetch(FetchDescriptor<Session>())
+        #expect(sessions.count == 1)
+        let thirtyMinutes: TimeInterval = 30 * 60
+        #expect(sessions.first?.duration == thirtyMinutes)
+        #expect(sessions.first?.tag?.uuid == work.uuid)
+        #expect(!context.hasChanges, "The stop should already be saved")
+    }
+
+    @Test func stopWithNoTimerRunningChangesNothing() throws {
+        let container = try ModelContainer(
+            for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
+        let start = Date(timeIntervalSince1970: 1_795_000_000)
+        context.insert(Session(startDate: start, tag: nil, duration: 600))
+        try context.save()
+
+        SessionTimer.stop(in: context, at: start.addingTimeInterval(3600))
+
+        #expect(try context.fetch(FetchDescriptor<Session>()).map(\.duration) == [600])
+    }
+}

@@ -267,14 +267,8 @@ struct TimerView: View {
     }
 
     private func stop() {
-        if let session = timerState?.session {
-            session.duration = Date().timeIntervalSince(session.startDate)
-            context.insert(session)
-        }
-        if let ts = timerState {
-            context.delete(ts)
-        }
-        endLiveActivities()
+        SessionTimer.stop(in: context)
+        Task { await SessionTimer.endLiveActivities() }
     }
 
     private func startLiveActivity(tag: Tag, startDate: Date) {
@@ -288,12 +282,6 @@ struct TimerView: View {
             )
         } catch {
             print("[LiveActivity] failed to start: \(error)")
-        }
-    }
-
-    private func endLiveActivities() {
-        for activity in Activity<FocusActivityAttributes>.activities {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }
 }
