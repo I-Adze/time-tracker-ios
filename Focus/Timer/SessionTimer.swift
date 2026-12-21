@@ -40,8 +40,9 @@ enum SessionTimer {
 
 extension StopSessionIntent {
     /// Runs in the app's process: the system never runs a LiveActivityIntent in the widget.
+    @MainActor
     func stopSession() async {
-        await SessionTimer.stop(in: AppStore.container.mainContext)
+        SessionTimer.stop(in: AppStore.container.mainContext)
         await SessionTimer.endLiveActivities()
     }
 }

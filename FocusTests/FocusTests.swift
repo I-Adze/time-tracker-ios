@@ -490,7 +490,9 @@ struct SessionHistoryTests {
     }
 }
 
-/// Data saved before AppStore existed must open through it, all present and unchanged.
+/// Data saved before AppStore existed must still be found and read unchanged. The real
+/// upgrade (the app's own store opened by a build with AppStore) is checked by hand on the
+/// simulator, as these tests can't safely open that store.
 @MainActor
 struct StoreUpgradeTests {
     /// Every stored field, in a form that can be compared before and after.
@@ -535,7 +537,14 @@ struct StoreUpgradeTests {
         }
     }
 
-    let base = Date(timeIntervalSince1970: 1_795_000_000) // 2026-11-17
+    let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/London")!
+        return c
+    }()
+
+    /// Midnight at the start of Tue 17 Nov 2026, London time.
+    var base: Date { calendar.date(from: DateComponents(year: 2026, month: 11, day: 17))! }
 
     func hours(_ n: Double) -> Date { base.addingTimeInterval(n * 3600) }
 
@@ -552,7 +561,8 @@ struct StoreUpgradeTests {
         let study = Focus.Tag(name: "Study", colour: "green")
         let old = Focus.Tag(name: "Old project", colour: "slate")
         old.archivedAt = hours(-24)
-        let imported = Focus.Tag(name: "Reading", colour: "coral") // as made by CSV import
+        // Stands in for a tag created by CSV import, which uses one of the custom colours.
+        let imported = Focus.Tag(name: "Reading", colour: "coral")
         [work, study, old, imported].forEach(context.insert)
 
         context.insert(Session(startDate: hours(0), tag: work, duration: 90 * 60))
@@ -561,8 +571,8 @@ struct StoreUpgradeTests {
         context.insert(noted)
         context.insert(Session(startDate: hours(5), tag: nil, duration: 20 * 60))
         context.insert(Session(startDate: hours(-20), tag: old, duration: 60 * 60))
-        // Crosses midnight: 23:00 to 01:00.
-        context.insert(Session(startDate: hours(14), tag: work, duration: 2 * 3600))
+        // Crosses midnight: 23:00 on the 17th to 01:00 on the 18th.
+        context.insert(Session(startDate: hours(23), tag: work, duration: 2 * 3600))
         let fromImport = Session(startDate: hours(30), tag: imported, duration: 25 * 60)
         fromImport.treeType = "Cedar"
         context.insert(fromImport)
@@ -573,7 +583,13 @@ struct StoreUpgradeTests {
         return try Snapshot(context)
     }
 
-    @Test func existingDataOpensUnchangedThroughAppStore() throws {
+    /// Data written with the old setup reads back unchanged through `AppStore.makeContainer`.
+    ///
+    /// Both sides use a temporary file, so this proves the schema is unchanged and that
+    /// `makeContainer` uses the configuration it's given. It doesn't open the app's real
+    /// store: the test below covers which file that is, and opening it from a test would
+    /// touch the simulator's own data.
+    @Test func dataWrittenTheOldWayReadsBackUnchanged() throws {
         let folder = URL.temporaryDirectory.appending(path: "StoreUpgradeTests-\(UUID())", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -582,19 +598,28 @@ struct StoreUpgradeTests {
         let before = try writeCurrentFormat(to: url)
         let after = try Snapshot(ModelContext(AppStore.makeContainer(configuration: ModelConfiguration(url: url))))
 
-        // Guards against a setup that quietly saved nothing.
+        // Guards against a setup that quietly saved nothing, or a midnight case that isn't one.
         #expect(before.sessions.count == 7)
         #expect(before.tags.count == 4)
         #expect(before.runningSessionStarts == [hours(48)])
         #expect(before.settingsCount == 1)
+        let overnight = try #require(before.sessions.first { $0.start == hours(23) })
+        #expect(!calendar.isDate(overnight.start, inSameDayAs: overnight.start.addingTimeInterval(overnight.duration)))
         #expect(after == before)
     }
 
-    @Test func appStoreUsesTheSameFileAsBefore() {
-        // ModelConfiguration() is what `.modelContainer(for:)` used, so this is the existing store.
-        let before = ModelConfiguration()
-        #expect(AppStore.defaultConfiguration.url == before.url)
-        #expect(AppStore.defaultConfiguration.name == before.name)
+    /// AppStore must open the same store, in the same way, as the old `.modelContainer(for:)`,
+    /// which built `ModelConfiguration(isStoredInMemoryOnly: false)`. Fails if the default
+    /// gains a different file, name, App Group or CloudKit container, or stops saving to disk.
+    @Test func appStoreDefaultMatchesTheOldSetup() {
+        let old = ModelConfiguration(isStoredInMemoryOnly: false)
+        let new = AppStore.defaultConfiguration
+        #expect(new.url == old.url)
+        #expect(new.name == old.name)
+        #expect(new.isStoredInMemoryOnly == old.isStoredInMemoryOnly)
+        #expect(new.allowsSave == old.allowsSave)
+        #expect(new.groupAppContainerIdentifier == old.groupAppContainerIdentifier)
+        #expect(new.cloudKitContainerIdentifier == old.cloudKitContainerIdentifier)
     }
 }
 

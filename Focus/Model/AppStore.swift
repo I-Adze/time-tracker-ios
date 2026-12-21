@@ -17,19 +17,19 @@ enum AppStore {
         }
         #endif
         do {
-            return try makeContainer()
+            return try makeContainer(configuration: defaultConfiguration)
         } catch {
             fatalError("Couldn't open the session store: \(error)")
         }
     }()
 
     /// Where the app's data lives. Before AppStore existed, `.modelContainer(for:)` opened the
-    /// store with a plain `ModelConfiguration()`, so this must stay the same for existing data
-    /// to carry over.
+    /// store with `ModelConfiguration(isStoredInMemoryOnly: false)`, so this must stay the same
+    /// for existing data to carry over.
     nonisolated static var defaultConfiguration: ModelConfiguration { ModelConfiguration() }
 
-    /// Tests pass a configuration for a temporary file.
-    static func makeContainer(configuration: ModelConfiguration = defaultConfiguration) throws -> ModelContainer {
+    /// Opens the app's models in the store that `configuration` describes.
+    static func makeContainer(configuration: ModelConfiguration) throws -> ModelContainer {
         try ModelContainer(
             for: Schema([Session.self, TimerState.self, Settings.self, Tag.self]),
             configurations: configuration
