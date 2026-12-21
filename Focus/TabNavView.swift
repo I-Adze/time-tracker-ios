@@ -12,7 +12,6 @@ enum AppTab: Hashable {
 }
 
 struct TabNavView: View {
-    @Environment(\.modelContext) private var context
     @State private var selection: AppTab = .timer
 
     var body: some View {
@@ -26,9 +25,6 @@ struct TabNavView: View {
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 SettingsView(onOpenStats: { selection = .stats })
             }
-        }
-        .task {
-            repairDuplicateTagUUIDs(context)
         }
     }
 }

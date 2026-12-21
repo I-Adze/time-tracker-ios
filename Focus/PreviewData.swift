@@ -13,7 +13,8 @@ import SwiftUI
 @MainActor
 let previewContainer: ModelContainer = {
     let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
-    let config = ModelConfiguration(isStoredInMemoryOnly: true)
+    // CloudKit off: once the app has the iCloud entitlement, the default would sync preview data.
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     let container = try! ModelContainer(for: schema, configurations: config)
     let context = container.mainContext
 

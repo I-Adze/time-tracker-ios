@@ -24,7 +24,7 @@ struct SessionDraftTests {
 
     func makeContext() throws -> ModelContext {
         let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         return ModelContext(container)
     }
 
@@ -164,7 +164,7 @@ struct ImportTests {
 
     func makeContext() throws -> ModelContext {
         let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         return ModelContext(container)
     }
 
@@ -402,7 +402,7 @@ struct SessionHistoryTests {
 
     func makeContext() throws -> ModelContext {
         let schema = Schema([Session.self, TimerState.self, Settings.self, Tag.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         return ModelContext(container)
     }
 
@@ -549,11 +549,12 @@ struct StoreUpgradeTests {
     func hours(_ n: Double) -> Date { base.addingTimeInterval(n * 3600) }
 
     /// Fills a store the way the app did before AppStore: `.modelContainer(for:)` with the
-    /// four models and a plain configuration, here pointed at a temporary file.
+    /// four models and a plain configuration, here pointed at a temporary file. CloudKit is
+    /// off so test data never reaches the simulator's iCloud account.
     func writeCurrentFormat(to url: URL) throws -> Snapshot {
         let container = try ModelContainer(
             for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
-            configurations: ModelConfiguration(url: url)
+            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
 
@@ -596,7 +597,7 @@ struct StoreUpgradeTests {
         let url = folder.appending(path: "default.store")
 
         let before = try writeCurrentFormat(to: url)
-        let after = try Snapshot(ModelContext(AppStore.makeContainer(configuration: ModelConfiguration(url: url))))
+        let after = try Snapshot(ModelContext(AppStore.makeContainer(configuration: ModelConfiguration(url: url, cloudKitDatabase: .none))))
 
         // Guards against a setup that quietly saved nothing, or a midnight case that isn't one.
         #expect(before.sessions.count == 7)
@@ -628,7 +629,7 @@ struct SessionTimerTests {
     @Test func stopSavesTheRunningSessionWithItsLength() throws {
         let container = try ModelContainer(
             for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         let work = Focus.Tag(name: "Work", colour: "blue")
@@ -651,7 +652,7 @@ struct SessionTimerTests {
     @Test func stopWithNoTimerRunningChangesNothing() throws {
         let container = try ModelContainer(
             for: Schema([Session.self, TimerState.self, Settings.self, Focus.Tag.self]),
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         let start = Date(timeIntervalSince1970: 1_795_000_000)
